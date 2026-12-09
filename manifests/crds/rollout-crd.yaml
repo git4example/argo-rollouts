@@ -559,11 +559,13 @@ spec:
                           TrafficRouting makes promotion and rollback move traffic between the preview and active
                           services with a traffic router (the same routers and plugins as canary.trafficRouting) instead
                           of relying only on the activeService selector switch. Traffic moves to a service once its
-                          targets are healthy: verified in the load balancer target group with --aws-verify-target-group,
-                          otherwise through the AWS Load Balancer Controller readiness gates, or after a timed wait for
-                          pods that have no readiness gate; for services without a target group (in-cluster proxies),
-                          once their endpoints are ready. The activeService selector is only switched while the active
-                          service carries no traffic. AppMesh is not supported.
+                          targets are healthy: verified in IP target groups with --aws-verify-target-group, otherwise
+                          through the AWS Load Balancer Controller readiness gates, or after a timed wait for pods that have
+                          no readiness gate; for services without an IP target group, once their endpoints are ready.
+                          During a promotion the activeService selector is only switched while the active service carries
+                          no traffic. Without pingPong, an abort after traffic has moved back to the active service switches
+                          the active selector back (and re-registers its targets) while it carries traffic; use pingPong for
+                          rollbacks that do not register targets. AppMesh is not supported.
                         properties:
                           alb:
                             description: Nginx holds ALB Ingress specific configuration

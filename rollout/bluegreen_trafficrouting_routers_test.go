@@ -213,12 +213,13 @@ func (b *gateFixture) context(t *testing.T) (*rolloutContext, *corev1.Service) {
 	b.f = f
 	f.rolloutLister = append(f.rolloutLister, r2)
 	f.objects = append(f.objects, r2, newTargetGroupBinding("pong"))
-	f.kubeobjects = append(f.kubeobjects, rs1, rs2, active, pong, ing)
+	ping := newService("ping", 80, map[string]string{v1alpha1.DefaultRolloutUniqueLabelKey: rs1.Labels[v1alpha1.DefaultRolloutUniqueLabelKey]}, r2)
+	f.kubeobjects = append(f.kubeobjects, rs1, rs2, active, ping, pong, ing)
 	if b.pods != nil {
 		f.kubeobjects = append(f.kubeobjects, b.pods(rs2Hash)...)
 	}
 	f.replicaSetLister = append(f.replicaSetLister, rs1, rs2)
-	f.serviceLister = append(f.serviceLister, active, pong)
+	f.serviceLister = append(f.serviceLister, active, ping, pong)
 	f.ingressLister = append(f.ingressLister, ingressutil.NewLegacyIngress(ing))
 	ctrl, _, _ := f.newController(noResyncPeriodFunc)
 	roCtx, err := ctrl.newRolloutContext(r2)

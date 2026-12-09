@@ -109,7 +109,7 @@ func TestBlueGreenManagedPingPongServicesCreated(t *testing.T) {
 		assert.True(t, metav1.IsControlledBy(svc, c.rollout), "%s owned by the rollout", name)
 		assert.Equal(t, role, svc.Labels[serviceutil.BlueGreenPingPongServiceLabel])
 		assert.Equal(t, "foo", svc.Annotations[v1alpha1.ManagedByRolloutsKey])
-		assert.Equal(t, corev1.ServiceTypeClusterIP, svc.Spec.Type)
+		assert.Equal(t, corev1.ServiceTypeNodePort, svc.Spec.Type, "activeService is a NodePort service in the fixture")
 		assert.Equal(t, b.withHash(b.rs1Hash), svc.Spec.Selector)
 		assert.Equal(t, []corev1.ServicePort{{Name: "http", Protocol: "TCP", Port: 80, TargetPort: intstr.FromInt(8080)}}, svc.Spec.Ports)
 	}
@@ -183,7 +183,11 @@ func TestBlueGreenManagedPingPongServicesKeptWhenUnused(t *testing.T) {
 	owned := newService("foo-ping", 80, map[string]string{"app": "demo"}, c.rollout)
 	owned.Labels = map[string]string{serviceutil.BlueGreenPingPongServiceLabel: "ping"}
 	owned.OwnerReferences = ownedByFoo()
-	b := &managedFixture{pingPong: &v1alpha1.PingPongSpec{PingService: "ping", PongService: "pong"}, existing: []*corev1.Service{owned}}
+	explicit := func(name string) *corev1.Service {
+		return newService(name, 80, probe.withHash(probe.rs1Hash), c.rollout)
+	}
+	b := &managedFixture{pingPong: &v1alpha1.PingPongSpec{PingService: "ping", PongService: "pong"},
+		existing: []*corev1.Service{owned, explicit("ping"), explicit("pong")}}
 	c, _ = b.context(t)
 	defer b.f.Close()
 	_, err := c.reconcileBlueGreenPingPongServices(c.blueGreenActiveSvc)

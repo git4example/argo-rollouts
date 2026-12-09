@@ -66,7 +66,8 @@ func (c *rolloutContext) getPingPongServices() (*corev1.Service, *corev1.Service
 	if err != nil {
 		return nil, nil, err
 	}
-	return live, idle, nil
+	// copies: the selector switches below update the objects they are given, and lister objects are shared
+	return live.DeepCopy(), idle.DeepCopy(), nil
 }
 
 // idlePingPongCarriesNoTraffic reports whether the idle ping-pong service has weight 0 on the load
@@ -206,7 +207,7 @@ func blueGreenPingPongStageBeforeActive(c *rolloutContext) stageResult {
 	if target == newHash && target != stable {
 		c.newStatus.BlueGreen.PromotingPodTemplateHash = target
 	}
-	if c.blueGreenPreviewWeight() < c.blueGreenFullWeight() {
+	if !c.blueGreenShiftApplied(c.blueGreenFullWeight()) {
 		if target == stable && stable != "" {
 			// back to the stable ReplicaSet: its pods stayed registered (and health checked by every
 			// load balancer node) in that ping-pong service, so no settle period is needed
@@ -216,6 +217,7 @@ func blueGreenPingPongStageBeforeActive(c *rolloutContext) stageResult {
 			}
 			if !healthy {
 				c.log.Infof("blue-green traffic routing: waiting for healthy targets: %s", why)
+				c.newStatus.BlueGreen.TargetsHealthySince = nil
 				c.enqueueRolloutAfter(c.rollout, blueGreenTrafficRequeueInterval)
 				return stageResult{outcome: stageContinue}
 			}

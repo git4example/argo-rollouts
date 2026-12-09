@@ -83,6 +83,12 @@ func (c *rolloutContext) reconcilePreviewService(previewSvc *corev1.Service) err
 		return nil
 	}
 	newPodHash := c.newRS.Labels[v1alpha1.DefaultRolloutUniqueLabelKey]
+	if newPodHash != serviceutil.GetRolloutSelectorLabel(previewSvc) && c.previewServiceCarriesTraffic() {
+		// blueGreen.trafficRouting: the router sends traffic to the preview service; it is repointed
+		// once the traffic is back on the active service
+		c.log.Infof("holding preview service switch to '%s': it carries traffic", newPodHash)
+		return nil
+	}
 	err := c.switchServiceSelector(previewSvc, newPodHash, c.rollout)
 	if err != nil {
 		return err

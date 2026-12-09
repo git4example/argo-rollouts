@@ -161,7 +161,8 @@ func TestGetRolloutServiceKeysBlueGreenPingPong(t *testing.T) {
 			PingPong: &v1alpha1.PingPongSpec{PingService: "ping", PongService: "pong"},
 		}}},
 	}
-	assert.ElementsMatch(t, []string{"ns/active", "ns/preview", "ns/ping", "ns/pong"}, GetRolloutServiceKeys(ro))
+	// the managed names stay indexed, so services the controller created earlier keep their selectors
+	assert.ElementsMatch(t, []string{"ns/active", "ns/preview", "ns/ping", "ns/pong", "ns/ro-ping", "ns/ro-pong"}, GetRolloutServiceKeys(ro))
 }
 
 func TestManagedPingPongServiceName(t *testing.T) {

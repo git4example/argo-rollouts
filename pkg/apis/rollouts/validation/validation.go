@@ -307,7 +307,9 @@ func validateBlueGreenTrafficRouting(rolloutName string, blueGreen *v1alpha1.Blu
 		allErrs = append(allErrs, field.Invalid(fldPath.Child("managedRoutes"), tr.ManagedRoutes, BlueGreenTrafficRoutingManagedRoutesMessage))
 	}
 	if tr.MaxTrafficWeight != nil {
-		if tr.Nginx == nil && len(tr.Plugins) == 0 {
+		// every configured router must support it: the weights are sent to all of them
+		if (tr.Nginx == nil && len(tr.Plugins) == 0) || tr.ALB != nil || tr.Istio != nil || tr.SMI != nil ||
+			tr.Ambassador != nil || tr.Traefik != nil || tr.Apisix != nil || tr.AppMesh != nil {
 			allErrs = append(allErrs, field.Invalid(fldPath.Child("maxTrafficWeight"), *tr.MaxTrafficWeight, InvalidCanaryMaxWeightOnlySupportInNginxAndPlugins))
 		}
 		if *tr.MaxTrafficWeight < 1 {

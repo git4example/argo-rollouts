@@ -198,13 +198,15 @@ On promotion the controller:
 
 On abort the `activeService` is switched back to the stable ReplicaSet as usual. If traffic is on the
 preview Service at that moment it stays there (and the preview ReplicaSet is not scaled down) until
-the active Service's targets are healthy again.
+the active Service's targets are healthy again. If traffic is already back on the active Service (for example
+during `postPromotionAnalysis`), switching it back re-registers its targets while it serves traffic,
+as without `trafficRouting`; use `pingPong` to roll back without registering targets.
 
 "Targets healthy" means:
 
 | Service | Check |
 |---|---|
-| Bound to a `TargetGroupBinding` (AWS Load Balancer Controller), controller run with `--aws-verify-target-group` | every endpoint registered and healthy in the target group (`DescribeTargetHealth`, same IAM policy as [target group verification](traffic-management/alb.md#zero-downtime-updates-with-aws-targetgroup-verification)) |
+| Bound to an IP `TargetGroupBinding` (AWS Load Balancer Controller), controller run with `--aws-verify-target-group` | every endpoint registered and healthy in the target group (`DescribeTargetHealth`, same IAM policy as [target group verification](traffic-management/alb.md#zero-downtime-updates-with-aws-targetgroup-verification)) |
 | Bound to a `TargetGroupBinding`, without the flag | every pod carries the Load Balancer Controller readiness gate of the target group and it is True (label the namespace `elbv2.k8s.aws/pod-readiness-gate-inject=enabled`). Pods without the gate fall back to Ready plus the Ingress health check time, with a `ReadinessGateMissing` warning event |
 | No target group (in-cluster proxies) | the Service's endpoints are the Ready pods of the ReplicaSet it selects |
 
@@ -235,8 +237,9 @@ spec:
       pingPong: {}                       # the controller creates <rollout>-ping and <rollout>-pong
 ```
 
-- `pingPong: {}`: the controller creates and owns `<rollout>-ping` and `<rollout>-pong` (ClusterIP,
-  with `activeService`'s ports and selector, each pinned to a ReplicaSet from creation). If the
+- `pingPong: {}`: the controller creates and owns `<rollout>-ping` and `<rollout>-pong` (NodePort if
+  `activeService` is a NodePort or LoadBalancer Service, otherwise ClusterIP, with `activeService`'s
+  ports and selector, each pinned to a ReplicaSet from creation). If the
   Rollout name has dots or starts with a digit, or the name would exceed 63 characters, the names are
   `<normalized name>-<hash>-ping` and `-pong`; reference those in Istio or Gateway API routes. They are
   deleted with the Rollout. Set `pingService` and `pongService` to use existing Services instead.

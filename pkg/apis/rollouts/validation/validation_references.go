@@ -47,12 +47,15 @@ type AnalysisTemplatesWithType struct {
 type ServiceType string
 
 const (
-	StableService  ServiceType = "StableService"
-	CanaryService  ServiceType = "CanaryService"
-	PingService    ServiceType = "PingService"
-	PongService    ServiceType = "PongService"
-	ActiveService  ServiceType = "ActiveService"
-	PreviewService ServiceType = "PreviewService"
+	StableService ServiceType = "StableService"
+	CanaryService ServiceType = "CanaryService"
+	PingService   ServiceType = "PingService"
+	PongService   ServiceType = "PongService"
+	// BlueGreenPingService and BlueGreenPongService are the services of spec.strategy.blueGreen.pingPong
+	BlueGreenPingService ServiceType = "BlueGreenPingService"
+	BlueGreenPongService ServiceType = "BlueGreenPongService"
+	ActiveService        ServiceType = "ActiveService"
+	PreviewService       ServiceType = "PreviewService"
 )
 
 type ServiceWithType struct {
@@ -535,6 +538,10 @@ func GetServiceWithTypeFieldPath(serviceType ServiceType) *field.Path {
 		fldPath = fldPath.Child("canary", "pingPong", "pingService")
 	case PongService:
 		fldPath = fldPath.Child("canary", "pingPong", "pongService")
+	case BlueGreenPingService:
+		fldPath = fldPath.Child("blueGreen", "pingPong", "pingService")
+	case BlueGreenPongService:
+		fldPath = fldPath.Child("blueGreen", "pingPong", "pongService")
 	default:
 		return nil
 	}

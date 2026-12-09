@@ -1,6 +1,7 @@
 package rollout
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -109,7 +110,7 @@ func (b *pingPongFixture) context(t *testing.T) *rolloutContext {
 }
 
 func pingPongSelector(t *testing.T, c *rolloutContext, name string) string {
-	svc, err := c.servicesLister.Services(metav1.NamespaceDefault).Get(name)
+	svc, err := c.kubeclientset.CoreV1().Services(metav1.NamespaceDefault).Get(context.TODO(), name, metav1.GetOptions{})
 	assert.NoError(t, err)
 	return serviceutil.GetRolloutSelectorLabel(svc)
 }

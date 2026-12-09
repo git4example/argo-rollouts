@@ -23,7 +23,7 @@ func TestBlueGreenExplicitPingPongServicesKept(t *testing.T) {
 	c, _ := probe.context(t)
 	probe.f.Close()
 	owned := func(name, role string) *corev1.Service {
-		svc := newService(name, 80, map[string]string{"app": "demo"}, c.rollout)
+		svc := newService(name, 80, probe.withHash(probe.rs1Hash), c.rollout)
 		svc.Labels = map[string]string{serviceutil.BlueGreenPingPongServiceLabel: role}
 		svc.OwnerReferences = ownedByFoo()
 		return svc
@@ -145,4 +145,31 @@ func TestBlueGreenPingPongGateWaitHoldsForYoungReplicaSet(t *testing.T) {
 	res := blueGreenStagePingPongServices(c)
 	assert.NoError(t, res.err)
 	assert.Equal(t, stageStop, res.outcome, "idle service already selects the new ReplicaSet, which is younger than the delay")
+}
+
+// A persisted zero preview weight that has propagated means no traffic on preview: only visible if the
+// status is carried.
+func TestBlueGreenTrafficOnPreviewCarriesPropagatedZero(t *testing.T) {
+	r := withBlueGreenALB(newBlueGreenRollout("foo", 3, nil, "active", "preview"))
+	old := metav1.NewTime(time.Now().Add(-time.Hour))
+	r.Status.BlueGreen.Weights = &v1alpha1.TrafficWeights{Canary: v1alpha1.WeightDestination{Weight: 0}, Verified: ptr.To(true)}
+	r.Status.BlueGreen.WeightsVerifiedAt = &old
+	c := &rolloutContext{rollout: r}
+	assert.False(t, c.blueGreenTrafficOnPreview())
+}
+
+// Without ping-pong, the preview service is not repointed to a new revision while it carries traffic.
+func TestBlueGreenPreviewNotRepointedWhileCarryingTraffic(t *testing.T) {
+	b := &blueGreenTrafficFixture{activeSelector: "rs1", previewSelector: "rs1", trafficRouting: pluginTrafficRouting(),
+		fakeRouter: fakeRouter(nil), noTargetGroups: true, statusTrafficPreview: ptr.To[int32](100)}
+	c := b.context(t)
+	defer b.f.Close()
+	assert.NoError(t, c.reconcilePreviewService(b.previewSvc))
+	assert.Equal(t, b.rs1Hash, serviceutil.GetRolloutSelectorLabel(b.previewSvc), "held while preview has weight 100")
+
+	c.newStatus.BlueGreen.Weights.Canary.Weight = 0
+	old := metav1.NewTime(time.Now().Add(-time.Hour))
+	c.newStatus.BlueGreen.WeightsVerifiedAt = &old
+	assert.NoError(t, c.reconcilePreviewService(b.previewSvc))
+	assert.Equal(t, b.rs2Hash, serviceutil.GetRolloutSelectorLabel(b.previewSvc), "switched once traffic is back on active")
 }

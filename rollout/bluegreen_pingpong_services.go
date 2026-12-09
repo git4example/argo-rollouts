@@ -46,6 +46,15 @@ func desiredPingPongSelector(activeSvc *corev1.Service, hash string) map[string]
 
 // desiredPingPongPorts copies activeService's ports without node ports (the ping/pong services are
 // ClusterIP services).
+// pingPongServiceType is NodePort if activeService exposes node ports (e.g. for load balancer instance
+// targets), else ClusterIP. Node port numbers are not copied: Kubernetes allocates new ones.
+func pingPongServiceType(activeSvc *corev1.Service) corev1.ServiceType {
+	if activeSvc.Spec.Type == corev1.ServiceTypeNodePort || activeSvc.Spec.Type == corev1.ServiceTypeLoadBalancer {
+		return corev1.ServiceTypeNodePort
+	}
+	return corev1.ServiceTypeClusterIP
+}
+
 func desiredPingPongPorts(activeSvc *corev1.Service) []corev1.ServicePort {
 	ports := make([]corev1.ServicePort, 0, len(activeSvc.Spec.Ports))
 	for _, p := range activeSvc.Spec.Ports {
@@ -80,7 +89,7 @@ func (c *rolloutContext) newManagedPingPongService(name string, role v1alpha1.Pi
 			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(c.rollout, controllerKind)},
 		},
 		Spec: corev1.ServiceSpec{
-			Type:     corev1.ServiceTypeClusterIP,
+			Type:     pingPongServiceType(activeSvc),
 			Ports:    desiredPingPongPorts(activeSvc),
 			Selector: desiredPingPongSelector(activeSvc, hash),
 		},
@@ -136,7 +145,12 @@ func (c *rolloutContext) ensureManagedPingPongService(name string, role v1alpha1
 		return false, err
 	}
 
+	// apply only to the object checked here (not to a service recreated meanwhile under the same name)
 	var ops []map[string]any
+	if existing.UID != "" {
+		ops = append(ops, map[string]any{"op": "test", "path": "/metadata/uid", "value": string(existing.UID)})
+	}
+	precondition := len(ops)
 	if !metav1.IsControlledBy(existing, c.rollout) {
 		if metav1.GetControllerOf(existing) != nil || existing.Annotations[v1alpha1.ManagedByRolloutsKey] != c.rollout.Name {
 			msg := fmt.Sprintf("Service '%s' already exists and is not managed by this rollout: delete it, or set "+
@@ -169,7 +183,7 @@ func (c *rolloutContext) ensureManagedPingPongService(name string, role v1alpha1
 	if wantPorts := desiredPingPongPorts(activeSvc); !portsEqual(existing.Spec.Ports, wantPorts) {
 		ops = append(ops, map[string]any{"op": "replace", "path": "/spec/ports", "value": wantPorts})
 	}
-	if len(ops) == 0 {
+	if len(ops) == precondition {
 		return false, nil
 	}
 	patch, err := json.Marshal(ops)
@@ -191,6 +205,7 @@ func portsEqual(a, b []corev1.ServicePort) bool {
 	}
 	for i := range a {
 		if a[i].Name != b[i].Name || a[i].Port != b[i].Port || a[i].TargetPort != b[i].TargetPort ||
+			!reflect.DeepEqual(a[i].AppProtocol, b[i].AppProtocol) ||
 			(a[i].Protocol != b[i].Protocol && a[i].Protocol != "" && b[i].Protocol != "") {
 			return false
 		}

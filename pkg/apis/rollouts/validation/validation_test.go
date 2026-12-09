@@ -1393,6 +1393,8 @@ func TestValidateRolloutStrategyBlueGreenTrafficRouting(t *testing.T) {
 	assert.Equal(t, []string{"spec.strategy.blueGreen.trafficRouting.maxTrafficWeight"},
 		bgFields(ValidateRolloutStrategyBlueGreen(newRollout(&v1alpha1.RolloutTrafficRouting{ALB: alb, MaxTrafficWeight: ptr.To[int32](1000)}, "preview"), path)), "maxTrafficWeight: nginx and plugins only, as for canary")
 	assert.Empty(t, ValidateRolloutStrategyBlueGreen(newRollout(&v1alpha1.RolloutTrafficRouting{Nginx: &v1alpha1.NginxTrafficRouting{StableIngress: "i"}, MaxTrafficWeight: ptr.To[int32](1000)}, "preview"), path))
+	assert.Equal(t, []string{"spec.strategy.blueGreen.trafficRouting.maxTrafficWeight"},
+		bgFields(ValidateRolloutStrategyBlueGreen(newRollout(&v1alpha1.RolloutTrafficRouting{ALB: alb, Nginx: &v1alpha1.NginxTrafficRouting{StableIngress: "i"}, MaxTrafficWeight: ptr.To[int32](1000)}, "preview"), path)), "every router must support maxTrafficWeight")
 	assert.Equal(t, []string{"spec.strategy.blueGreen.previewService"},
 		bgFields(ValidateRolloutStrategyBlueGreen(newRollout(&v1alpha1.RolloutTrafficRouting{ALB: alb}, ""), path)), "generic mode moves traffic to the preview service")
 	assert.ElementsMatch(t, []string{

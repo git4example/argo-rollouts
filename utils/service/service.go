@@ -31,9 +31,15 @@ func GetRolloutServiceKeys(rollout *v1alpha1.Rollout) []string {
 		if rollout.Spec.Strategy.BlueGreen.PreviewService != "" {
 			services = append(services, fmt.Sprintf("%s/%s", rollout.Namespace, rollout.Spec.Strategy.BlueGreen.PreviewService))
 		}
-		// ping/pong services of blueGreen.trafficRouting.pingPong (explicit or controller-managed)
-		if ping, pong, _ := BlueGreenPingPongServiceNames(rollout); ping != "" && pong != "" {
+		// ping/pong services of blueGreen.pingPong (explicit or controller-managed). The managed names are
+		// always included: services the controller created stay pinned after a switch to explicit names.
+		if ping, pong, managed := BlueGreenPingPongServiceNames(rollout); ping != "" && pong != "" {
 			services = append(services, fmt.Sprintf("%s/%s", rollout.Namespace, ping), fmt.Sprintf("%s/%s", rollout.Namespace, pong))
+			if !managed {
+				for _, suffix := range []string{"ping", "pong"} {
+					services = append(services, fmt.Sprintf("%s/%s", rollout.Namespace, ManagedPingPongServiceName(rollout.Name, suffix)))
+				}
+			}
 		}
 	} else if rollout.Spec.Strategy.Canary != nil {
 		if rollout.Spec.Strategy.Canary.CanaryService != "" {

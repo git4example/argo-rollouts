@@ -144,7 +144,7 @@ func (c *rolloutContext) endpointsMatchSelector(ctx context.Context, svc *corev1
 		return true, nil
 	}
 	pods, err := c.kubeclientset.CoreV1().Pods(svc.Namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: labels.Set{v1alpha1.DefaultRolloutUniqueLabelKey: hash}.String(),
+		LabelSelector: servicePodSelector(svc, hash),
 	})
 	if err != nil {
 		return false, err
@@ -170,11 +170,31 @@ func (c *rolloutContext) endpointsMatchSelector(ctx context.Context, svc *corev1
 	return n > 0, nil
 }
 
-// serviceTargetsReadyViaGates is the variant of serviceTargetsHealthy without AWS API calls.
-func (c *rolloutContext) serviceTargetsReadyViaGates(svc *corev1.Service, tgbs []aws.TargetGroupBinding) (bool, string, error) {
+// servicePodSelector selects the pods of svc's ReplicaSet that svc selects.
+func servicePodSelector(svc *corev1.Service, hash string) string {
+	sel := labels.Set{}
+	for k, v := range svc.Spec.Selector {
+		sel[k] = v
+	}
+	sel[v1alpha1.DefaultRolloutUniqueLabelKey] = hash
+	return sel.String()
+}
+
+// serviceTargetsReadyViaGates is the variant of serviceTargetsHealthy without AWS API calls. Readiness
+// gates exist for IP target groups only; instance target groups register nodes, not pods.
+func (c *rolloutContext) serviceTargetsReadyViaGates(svc *corev1.Service, allTGBs []aws.TargetGroupBinding) (bool, string, error) {
+	var tgbs []aws.TargetGroupBinding
+	for _, tgb := range allTGBs {
+		if tgb.Spec.TargetType == nil || *tgb.Spec.TargetType == aws.TargetTypeIP {
+			tgbs = append(tgbs, tgb)
+		}
+	}
+	if len(tgbs) == 0 {
+		return c.serviceEndpointsReady(svc)
+	}
 	hash := serviceutil.GetRolloutSelectorLabel(svc)
 	pods, err := c.kubeclientset.CoreV1().Pods(svc.Namespace).List(context.TODO(), metav1.ListOptions{
-		LabelSelector: labels.Set{v1alpha1.DefaultRolloutUniqueLabelKey: hash}.String(),
+		LabelSelector: servicePodSelector(svc, hash),
 	})
 	if err != nil {
 		return false, "", err

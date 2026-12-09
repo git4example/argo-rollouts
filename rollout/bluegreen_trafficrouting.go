@@ -209,6 +209,7 @@ func (c *rolloutContext) shiftBlueGreenTraffic(previewWeight int32) (bool, error
 	} else if err := c.setBlueGreenRouterWeight(reconcilers, previewWeight); err != nil {
 		// re-apply (routers only change their resources if they differ), e.g. after the routing object
 		// was reset by hand or by a GitOps sync while the shift was in progress
+		c.newStatus.BlueGreen.WeightsVerifiedAt = nil
 		return false, c.persistAttemptedWeight(err)
 	}
 	applied, verified, err := c.verifyBlueGreenWeight(reconcilers, previewWeight)
@@ -307,6 +308,25 @@ func (c *rolloutContext) blueGreenTrafficOnPreview() bool {
 	return c.blueGreenPreviewWeight() != 0 || !c.blueGreenTrafficShiftComplete(0)
 }
 
+// blueGreenShiftApplied reports whether previewWeight is recorded and was applied by the routers.
+func (c *rolloutContext) blueGreenShiftApplied(previewWeight int32) bool {
+	w := c.newStatus.BlueGreen.Weights
+	return w != nil && w.Canary.Weight == previewWeight && c.newStatus.BlueGreen.WeightsVerifiedAt != nil
+}
+
+// previewServiceCarriesTraffic reports whether the traffic router may send traffic to previewService
+// (generic mode: a shift to it is recorded, or the shift back is not complete).
+func (c *rolloutContext) previewServiceCarriesTraffic() bool {
+	if blueGreenTrafficRouting(c.rollout) == nil || blueGreenPingPong(c.rollout) != nil {
+		return false
+	}
+	c.carryBlueGreenTrafficStatus()
+	if c.newStatus.BlueGreen.Weights == nil {
+		return false
+	}
+	return c.blueGreenPreviewWeight() != 0 || !c.blueGreenTrafficShiftComplete(0)
+}
+
 // blueGreenTrafficShiftComplete reports whether previewWeight is recorded, applied by the traffic
 // routers and has had the propagation delay to reach every load balancer node.
 func (c *rolloutContext) blueGreenTrafficShiftComplete(previewWeight int32) bool {
@@ -391,7 +411,8 @@ func blueGreenStageTrafficToPreview(c *rolloutContext) stageResult {
 		// reconcile, but the active switch happens only after the traffic shift
 		c.newStatus.BlueGreen.PromotingPodTemplateHash = target
 	}
-	if c.blueGreenPreviewWeight() < c.blueGreenFullWeight() {
+	if !c.blueGreenShiftApplied(c.blueGreenFullWeight()) {
+		// also when the full weight was recorded but not applied yet (e.g. the router call failed)
 		settled, err := c.waitTargetsSettled(previewSvc)
 		if err != nil {
 			return stageResult{outcome: stageStopNoStatus, err: err}

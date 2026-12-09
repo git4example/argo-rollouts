@@ -815,6 +815,19 @@ func (c *rolloutContext) getReferencedServices() (*[]validation.ServiceWithType,
 		} else if err != nil {
 			return nil, err
 		}
+		// explicit blueGreen.pingPong services (controller-managed ones are validated when they are created)
+		if pp := bluegreenSpec.PingPong; bluegreenSpec.TrafficRouting != nil && pp != nil && pp.PingService != "" && pp.PongService != "" {
+			for _, s := range []struct {
+				name string
+				typ  validation.ServiceType
+			}{{pp.PingService, validation.BlueGreenPingService}, {pp.PongService, validation.BlueGreenPongService}} {
+				if service, err := c.getReferencedService(s.name, s.typ); service != nil {
+					services = append(services, *service)
+				} else if err != nil {
+					return nil, err
+				}
+			}
+		}
 	} else if canarySpec := c.rollout.Spec.Strategy.Canary; canarySpec != nil {
 		if service, err := c.getReferencedService(canarySpec.StableService, validation.StableService); service != nil {
 			services = append(services, *service)
