@@ -926,6 +926,17 @@
         "activePingPong": {
           "type": "string",
           "title": "ActivePingPong is the ping-pong service (spec.strategy.blueGreen.pingPong) that receives the\ntraffic. Empty means ping.\n+optional"
+        },
+        "weightsSetAt": {
+          "$ref": "#/definitions/k8s.io.apimachinery.pkg.apis.meta.v1.Time",
+          "title": "WeightsSetAt is when the controller last changed the weights. Internal; used without\n--aws-verify-target-group to tell whether the load balancer controller applied the change.\n+optional"
+        },
+        "loadBalancerReconcileBaseline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/github.com.argoproj.argo_rollouts.pkg.apis.rollouts.v1alpha1.LoadBalancerReconcileMark"
+          },
+          "title": "LoadBalancerReconcileBaseline records, per object the load balancer controller reconciles, its\nlast \"SuccessfullyReconciled\" event before the last weight change. Internal; without\n--aws-verify-target-group a weight change counts as applied once that event changed.\n+optional\n+listType=atomic"
         }
       },
       "title": "BlueGreenStatus status fields that only pertain to the blueGreen rollout"
@@ -996,7 +1007,7 @@
         },
         "trafficRouting": {
           "$ref": "#/definitions/github.com.argoproj.argo_rollouts.pkg.apis.rollouts.v1alpha1.RolloutTrafficRouting",
-          "title": "TrafficRouting makes promotion and rollback move traffic between the preview and active\nservices with a traffic router (the same routers and plugins as canary.trafficRouting) instead\nof relying only on the activeService selector switch. Traffic moves to a service once its\ntargets are healthy: verified in IP target groups with --aws-verify-target-group, otherwise\nthrough the AWS Load Balancer Controller readiness gates, or after a timed wait for pods that have\nno readiness gate; for services without an IP target group, once their endpoints are ready.\nDuring a promotion the activeService selector is only switched while the active service carries\nno traffic. Without pingPong, an abort after traffic has moved back to the active service switches\nthe active selector back (and re-registers its targets) while it carries traffic; use pingPong for\nrollbacks that do not register targets. AppMesh is not supported.\n+optional"
+          "title": "TrafficRouting makes promotion and rollback move traffic between the preview and active\nservices with a traffic router (the same routers and plugins as canary.trafficRouting) instead\nof relying only on the activeService selector switch. Traffic moves to a service once its\ntargets are healthy: verified in IP target groups with --aws-verify-target-group, otherwise\nthrough the AWS Load Balancer Controller readiness gates, or after a timed wait for pods that have\nno readiness gate (with pingPong, in a namespace that enables readiness gate injection, such pods\nblock the shift instead and are recreated); for services without an IP target group, once their\nendpoints are ready.\nDuring a promotion the activeService selector is only switched while the active service carries\nno traffic. Without pingPong, an abort after traffic has moved back to the active service switches\nthe active selector back (and re-registers its targets) while it carries traffic; use pingPong for\nrollbacks that do not register targets. AppMesh is not supported.\n+optional"
         },
         "pingPong": {
           "$ref": "#/definitions/github.com.argoproj.argo_rollouts.pkg.apis.rollouts.v1alpha1.PingPongSpec",
@@ -1503,6 +1514,29 @@
           "format": "int64"
         }
       }
+    },
+    "github.com.argoproj.argo_rollouts.pkg.apis.rollouts.v1alpha1.LoadBalancerReconcileMark": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "title": "Kind of the reconciled object, e.g. Ingress"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name of the reconciled object"
+        },
+        "eventUID": {
+          "type": "string",
+          "title": "EventUID is the UID of the event; empty if there was none\n+optional"
+        },
+        "count": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Count is the event's count (or series count)\n+optional"
+        }
+      },
+      "description": "LoadBalancerReconcileMark identifies the last \"SuccessfullyReconciled\" event of the AWS Load Balancer\nController for an object (e.g. an Ingress)."
     },
     "github.com.argoproj.argo_rollouts.pkg.apis.rollouts.v1alpha1.MangedRoutes": {
       "type": "object",

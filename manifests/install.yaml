@@ -32259,7 +32259,9 @@ spec:
                           of relying only on the activeService selector switch. Traffic moves to a service once its
                           targets are healthy: verified in IP target groups with --aws-verify-target-group, otherwise
                           through the AWS Load Balancer Controller readiness gates, or after a timed wait for pods that have
-                          no readiness gate; for services without an IP target group, once their endpoints are ready.
+                          no readiness gate (with pingPong, in a namespace that enables readiness gate injection, such pods
+                          block the shift instead and are recreated); for services without an IP target group, once their
+                          endpoints are ready.
                           During a promotion the activeService selector is only switched while the active service carries
                           no traffic. Without pingPong, an abort after traffic has moved back to the active service switches
                           the active selector back (and re-registers its targets) while it carries traffic; use pingPong for
@@ -40447,6 +40449,36 @@ spec:
                     description: ActiveSelector indicates which replicas set the active
                       service is serving traffic to
                     type: string
+                  loadBalancerReconcileBaseline:
+                    description: |-
+                      LoadBalancerReconcileBaseline records, per object the load balancer controller reconciles, its
+                      last "SuccessfullyReconciled" event before the last weight change. Internal; without
+                      --aws-verify-target-group a weight change counts as applied once that event changed.
+                    items:
+                      description: |-
+                        LoadBalancerReconcileMark identifies the last "SuccessfullyReconciled" event of the AWS Load Balancer
+                        Controller for an object (e.g. an Ingress).
+                      properties:
+                        count:
+                          description: Count is the event's count (or series count)
+                          format: int32
+                          type: integer
+                        eventUID:
+                          description: EventUID is the UID of the event; empty if
+                            there was none
+                          type: string
+                        kind:
+                          description: Kind of the reconciled object, e.g. Ingress
+                          type: string
+                        name:
+                          description: Name of the reconciled object
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-type: atomic
                   postPromotionAnalysisRunStatus:
                     description: PostPromotionAnalysisRunStatus indicates the status
                       of the current post promotion analysis run
@@ -40579,6 +40611,12 @@ spec:
                     - canary
                     - stable
                     type: object
+                  weightsSetAt:
+                    description: |-
+                      WeightsSetAt is when the controller last changed the weights. Internal; used without
+                      --aws-verify-target-group to tell whether the load balancer controller applied the change.
+                    format: date-time
+                    type: string
                   weightsVerifiedAt:
                     description: |-
                       WeightsVerifiedAt is when the current Weights were first verified (or, for a traffic router
@@ -41097,11 +41135,18 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - namespaces
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
   - events
   verbs:
   - create
   - update
   - patch
+  - list
 - apiGroups:
   - networking.k8s.io
   - extensions
